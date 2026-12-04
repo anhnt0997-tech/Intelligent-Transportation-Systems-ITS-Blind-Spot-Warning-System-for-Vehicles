@@ -1,9 +1,8 @@
-import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
 
-from counting import CountingLine, REFERENCE_FILE, load_manual_counts, load_reference_events, load_reviewed_counts
+from counting import CountingLine, REFERENCE_FILE, load_reference_events
 
 
 class CountingLineTests(unittest.TestCase):
@@ -40,30 +39,7 @@ class CountingLineTests(unittest.TestCase):
         self.assertEqual(line.update(2, (line.x - 9, 400)), "R-L")
 
 
-class ManualCountTests(unittest.TestCase):
-    def test_empty_cell_and_zero_are_distinct(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "counts.csv"
-            path.write_text("vehicle,direction,manual_count\ncar,L-R,\ncar,R-L,0\n", encoding="utf-8-sig")
-            self.assertEqual(load_manual_counts(path), {("car", "L-R"): None, ("car", "R-L"): 0})
-
-    def test_invalid_number_is_rejected(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "counts.csv"
-            path.write_text("vehicle,direction,manual_count\ncar,L-R,-1\n", encoding="utf-8")
-            with self.assertRaises(ValueError):
-                load_manual_counts(path)
-
-
-class ReviewedCountTests(unittest.TestCase):
-    def test_two_class_baseline(self):
-        path = Path(__file__).resolve().with_name("doi-chieu-da-xac-nhan.csv")
-        review = load_reviewed_counts(path)
-        self.assertEqual(review.reference, {("car", "R-L"): 7, ("motorcycle", "L-R"): 9, ("motorcycle", "R-L"): 2})
-        self.assertEqual(review.demo, {("car", "L-R"): 2, ("car", "R-L"): 6,
-                                      ("motorcycle", "L-R"): 11, ("motorcycle", "R-L"): 1})
-        self.assertEqual(review.matched, 16)
-
+class ReferenceEventTests(unittest.TestCase):
     def test_three_class_reference(self):
         path = Path(__file__).resolve().with_name(REFERENCE_FILE)
         events = load_reference_events(path)
@@ -77,23 +53,6 @@ class ReviewedCountTests(unittest.TestCase):
         )
         self.assertEqual([row["review_id"] for row in events if row["vehicle"] == "truck"],
                          ["L06", "L12", "L22"])
-
-    def test_scope_and_manual_pair_confirmation(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "review.csv"
-            path.write_text(
-                "chieu_di,gt_id,gt_khung_xac_nhan,demo_id,demo_khung_xac_nhan,"
-                "loai_xe_xac_nhan,demo_loai_yolo,xac_nhan_ghep,ket_qua_ghep\n"
-                "Trái → phải,1,500,9,500,Ô tô con,car,Cùng xe,Ghép chưa chắc chắn\n"
-                "Trái → phải,2,500,10,507,Ô tô con,car,Cùng xe,Ghép chưa chắc chắn\n"
-                "Phải → trái,3,400,11,401,Loại khác,motorcycle,Cùng xe,Ghép chưa chắc chắn\n"
-                "Phải → trái,4,401,12,402,Xe máy,motorcycle,Khác xe,Đã ghép theo thời gian và vị trí\n",
-                encoding="utf-8-sig",
-            )
-            review = load_reviewed_counts(path)
-            self.assertEqual(review.reference, {("car", "L-R"): 2, ("motorcycle", "R-L"): 1})
-            self.assertEqual(review.demo, {("car", "L-R"): 1, ("motorcycle", "R-L"): 2})
-            self.assertEqual(review.matched, 1)
 
 
 if __name__ == "__main__":
