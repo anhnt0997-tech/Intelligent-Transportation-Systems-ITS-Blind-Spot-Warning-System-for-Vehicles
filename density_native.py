@@ -1,6 +1,5 @@
 """Measure presence in a region after full-source-resolution YOLO11n inference."""
 
-import argparse
 import csv
 import hashlib
 import json
@@ -103,16 +102,6 @@ def write_counts(counts, in_region):
     write_csv("density-frames.csv", (*FRAME_COLUMNS, *VEHICLE_CLASSES), rows)
 
 
-def classes_from_cache():
-    with (MEDIA / "density-frames.csv").open(encoding="utf-8-sig", newline="") as stream:
-        counts = [tuple(int(row[k]) for k in FRAME_COLUMNS) for row in csv.DictReader(stream)]
-    if [row[:2] for row in counts] != [(i, FIRST_FRAME+i) for i in range(FRAME_COUNT)]:
-        raise ValueError("Cached count CSV is missing frames or out of order")
-    with (MEDIA / "density-boxes.csv").open(encoding="utf-8-sig", newline="") as stream:
-        detections = [(int(row["source_frame"]), row["class"]) for row in csv.DictReader(stream) if row["in_roi"] == "True"]
-    write_counts(counts, detections)
-
-
 def run():
     from ultralytics import YOLO
 
@@ -164,7 +153,7 @@ def run():
     finally:
         check.remove()
     handle = backend.register_forward_pre_hook(check_shape)
-    counts, boxes, times = [], [], []
+    counts, in_region, times = [], [], []
     temporary = MEDIA / "density-writing.mp4"
     try:
         from itertools import chain
@@ -180,8 +169,7 @@ def run():
                     gt = len(reviewed[f])
                     counts.append((f-FIRST_FRAME,f,len(picked),gt,abs(gt-len(picked))))
                     times.append((f,elapsed))
-                    boxes.extend((f,vehicles[int(c)], float(s), *map(float,(x1,y1,x2,y2)), inside(float(x1+x2)/2,float(y2)))
-                                 for x1,y1,x2,y2,s,c in found)
+                    in_region.extend((f, vehicles[int(row[5])]) for row in picked)
                     draw(frame,found)
                     sink.write(frame.tobytes())
                     if len(counts) % 45 == 0:
@@ -192,8 +180,7 @@ def run():
         handle.remove()
     assert len(tensor_sizes) == len(counts) == FRAME_COUNT
     temporary.replace(MEDIA / "density.mp4")
-    write_counts(counts, ((row[0], row[1]) for row in boxes if row[-1]))
-    write_csv("density-boxes.csv", ("source_frame","class","score","x1","y1","x2","y2","in_roi"), boxes)
+    write_counts(counts, in_region)
     write_csv("density-timing.csv", ("source_frame","detector_ms"), times)
     errors = [row[-1] for row in counts]
     result = {"frames":FRAME_COUNT,"first_source_frame":FIRST_FRAME,"fps":float(FPS),"fps_fraction":str(FPS),
@@ -209,10 +196,7 @@ def run():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--classes-from-cache", action="store_true", help="Update class counts from saved detections without inference")
-    args = parser.parse_args()
     os.environ.setdefault("YOLO_CONFIG_DIR", str(ASSETS / "settings"))
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
     os.environ.setdefault("YOLO_OFFLINE", "true")
-    (classes_from_cache if args.classes_from_cache else run)()
+    run()

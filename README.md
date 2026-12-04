@@ -27,7 +27,7 @@ YOLO khớp số tham chiếu ở 75/120 khung (62,5%), MAE 0,55 xe/khung. Trung
 Các lệnh chạy mô hình cần môi trường Python của dự án. Lần chạy CLI đầu tiên cần Internet để tải clip nguồn, trọng số YOLO11n nếu chưa có trong `assets/` và cài các thư viện. Cần FFmpeg trên `PATH` để xuất video web.
 
 ```powershell
-.\run_demo.bat --headless --detector yolo
+.\run_demo.bat --headless
 $run = 'outputs/yolo/THU_MUC_LUOT_CHAY'
 .\.venv\Scripts\python.exe evaluate.py $run
 ffmpeg -y -i "$run/tracked.mp4" -vf 'crop=960:540:0:0' -frames:v 510 -an -c:v libx264 -crf 18 -preset fast -g 10 -threads 4 -pix_fmt yuv420p -movflags +faststart comparison/yolo-media/counting.mp4
@@ -35,8 +35,6 @@ Copy-Item "$run/events.csv" comparison/yolo-media/counting-events.csv
 .\.venv\Scripts\python.exe density_native.py
 .\.venv\Scripts\python.exe -m unittest -q test_counting test_evaluate
 ```
-
-Để tái tạo ba cột lớp từ `density-boxes.csv` đã lưu, dùng `.\.venv\Scripts\python.exe density_native.py --classes-from-cache`.
 
 `--resume` tiếp tục lượt CLI từ checkpoint, ví dụ `.\run_demo.bat --headless --resume $run`. Bảng tab đếm ghi số đo của lượt đã duyệt. Khi thay lượt video/CSV để trình chiếu, cập nhật bảng trong `comparison/index.html` bằng bảng của chính lượt được dùng.
 

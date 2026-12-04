@@ -2,13 +2,12 @@ import unittest
 
 from evaluate import Event, associate, crossing_geometry
 from detectors import class_mapping
-from torchvision.models.detection import SSDLite320_MobileNet_V3_Large_Weights
 
 
 class DetectorClassTests(unittest.TestCase):
-    def test_ssdlite_metadata_maps_to_checkpoint_classes(self):
-        categories = SSDLite320_MobileNet_V3_Large_Weights.COCO_V1.meta["categories"]
-        self.assertEqual(class_mapping(enumerate(categories)), {3: 2, 4: 3, 8: 7})
+    def test_yolo_metadata_maps_to_checkpoint_classes(self):
+        categories = {0: "person", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
+        self.assertEqual(class_mapping(categories.items()), {2: 2, 3: 3, 7: 7})
 
 
 class EvaluationTests(unittest.TestCase):
