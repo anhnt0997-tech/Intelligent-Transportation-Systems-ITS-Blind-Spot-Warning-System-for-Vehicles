@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if "%~1"=="" goto :web
 if not exist ".venv\Scripts\python.exe" (
     py -3.11 -c "import struct, sys; sys.exit(struct.calcsize('P') != 8)" >nul 2>&1
     if errorlevel 1 (call :make_venv_from_path) else (py -3.11 -m venv .venv)
@@ -20,6 +21,21 @@ if not exist ".venv\its-deps-v2.ready" (
     type nul > ".venv\its-deps-v2.ready"
 )
 ".venv\Scripts\python.exe" demo.py %*
+if errorlevel 1 goto :failed
+exit /b 0
+
+:web
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" compare_demo.py
+    if errorlevel 1 goto :failed
+    exit /b 0
+)
+py -3.11 -c "import sys" >nul 2>&1
+if not errorlevel 1 (
+    py -3.11 compare_demo.py
+) else (
+    python compare_demo.py
+)
 if errorlevel 1 goto :failed
 exit /b 0
 

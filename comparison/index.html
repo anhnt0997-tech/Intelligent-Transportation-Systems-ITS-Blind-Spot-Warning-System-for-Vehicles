@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đếm phương tiện qua vạch · VnTraffic</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/player.js" defer></script>
+</head>
+<body class="full-scene" data-mode="counting">
+  <main class="shell">
+    <header class="page-header">
+      <h1>Đếm phương tiện qua vạch</h1>
+      <p class="clip-meta">VnTraffic · 510 khung · 30 FPS</p>
+    </header>
+    <section class="screen" aria-label="Video và biểu đồ đếm xe">
+      <div class="method-header">
+        <h2>YOLO11n <span>+ ByteTrack</span></h2>
+        <div class="total"><output id="count" aria-label="Tổng lượt qua vạch">—</output> lượt</div>
+      </div>
+      <video id="media" src="counting.mp4" preload="auto" muted playsinline aria-label="Toàn cảnh có hộp theo vết và vạch đếm"></video>
+      <div class="transport" aria-label="Điều khiển phát">
+        <button id="toggle" class="play" type="button" disabled><span aria-hidden="true" class="play-icon"></span><span id="toggle-label">Phát</span></button>
+        <div class="timeline"><label for="frame-slider" class="sr-only">Tua đến khung hình</label><input id="frame-slider" type="range" min="0" max="509" value="0" step="1" disabled></div>
+        <div class="clock"><output id="time" aria-live="off">00:00,00</output><span class="duration"> / 00:17</span><span class="frame-counter">Khung <output id="frame-number" aria-live="off">0</output> / 509</span></div>
+      </div>
+      <p id="player-status" role="status">Đang tải video và dữ liệu đếm…</p>
+      <div class="chart crossing-chart">
+        <h3>Số lượt qua vạch đến thời điểm đang xem</h3>
+        <div class="legend"><span class="lr">Trái → phải</span><span class="rl">Phải → trái</span></div>
+        <div class="plot"></div>
+      </div>
+    </section>
+    <section class="results" aria-labelledby="results-title">
+      <h2 id="results-title">Kết quả đếm qua vạch</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Chỉ số</th><th scope="col">YOLO11n + ByteTrack</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Khớp xe, lớp và chiều <small>Khung 0–500</small></th><td>18/21</td></tr>
+          <tr><th scope="row">Precision / Recall <small>Khung 0–500</small></th><td>81,8% / 85,7%</td></tr>
+          <tr><th scope="row">Lượt ghi toàn clip <small>Khung 0–509</small></th><td>23</td></tr>
+          <tr><th scope="row">Xử lý 510 khung <small>CPU Ryzen 7 7735HS</small></th><td>30,45 giây</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">Video nguồn 1920 × 1080. Theo vết trên toàn cảnh 960 × 540. Tensor YOLO là 640 × 384. <a href="counting-events.csv" download>CSV lượt qua vạch</a></p>
+    </section>
+  </main>
+</body>
+</html>

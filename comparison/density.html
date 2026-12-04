@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Khảo sát mật độ giao thông · VnTraffic</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/player.js" defer></script>
+</head>
+<body class="full-scene density" data-mode="density">
+  <main class="shell">
+    <header class="page-header">
+      <h1>Khảo sát mật độ giao thông</h1>
+      <p class="clip-meta">VnTraffic · 120 khung · 30 FPS</p>
+    </header>
+    <section class="screen" aria-label="Video và biểu đồ mật độ">
+      <div class="method-header">
+        <h2>YOLO11n <span>· Số xe hiện diện</span></h2>
+        <div class="total"><output id="count" aria-label="Số xe YOLO11n trong vùng đo">—</output> xe</div>
+      </div>
+      <video id="media" src="density.mp4" preload="auto" muted playsinline aria-label="Toàn cảnh VnTraffic và vùng đo màu vàng"></video>
+      <div class="transport" aria-label="Điều khiển phát">
+        <button id="toggle" class="play" type="button" disabled><span aria-hidden="true" class="play-icon"></span><span id="toggle-label">Phát</span></button>
+        <div class="timeline"><label for="frame-slider" class="sr-only">Tua đến khung hình</label><input id="frame-slider" type="range" min="0" max="119" value="0" step="1" disabled></div>
+        <div class="clock"><output id="time" aria-live="off">00:00,00</output><span class="duration"> / 00:04</span><span class="frame-counter">Khung <output id="frame-number" aria-live="off">0</output> / 119</span></div>
+      </div>
+      <p id="player-status" role="status">Đang tải video và dữ liệu mật độ…</p>
+      <div class="chart" aria-labelledby="density-classes-title">
+        <h3 id="density-classes-title">Loại xe trong vùng khảo sát ở khung hiện tại</h3>
+        <div id="density-classes" class="plot density-classes"></div>
+      </div>
+      <div class="chart density-chart">
+        <h3>Số xe trong vùng theo khung</h3>
+        <div class="legend"><span class="lr">YOLO11n</span><span class="rl">Tham chiếu <output id="reference-count" aria-live="off">—</output> xe</span></div>
+        <canvas id="density-trend" width="980" height="160" role="img" aria-label="Số xe theo khung và vạch chỉ vị trí đang xem"></canvas>
+      </div>
+      <p class="note"><span class="roi-icon" aria-hidden="true"></span> Tính ô tô con, xe máy và xe tải có tâm đáy hộp trong hoặc trên viền vàng. Mô hình nhận toàn ảnh 1920 × 1080, cộng 4 pixel đệm trên và dưới.</p>
+    </section>
+    <section class="results" aria-labelledby="results-title">
+      <div class="results-heading"><h2 id="results-title">Kết quả trên 120 khung</h2><div class="downloads"><a href="density-frames.csv" download>CSV theo khung</a><a href="density-timing.csv" download>CSV thời gian</a></div></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Chỉ số</th><th scope="col">YOLO11n</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Sai số tuyệt đối trung bình <small>xe/khung</small></th><td id="mae">—</td></tr>
+          <tr><th scope="row">Số khung có số xe khớp tham chiếu</th><td id="exact">—</td></tr>
+          <tr><th scope="row">Thời gian phát hiện trung vị <small>ms/khung</small></th><td id="latency">—</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">Tham chiếu gồm 134 hộp từ 5 ID đã rà trong vùng vàng. Phép đo dùng 120 khung đầu. Độ phủ của các xe có thể thiếu nhãn chưa được xác minh độc lập ở mọi khung.</p>
+    </section>
+  </main>
+</body>
+</html>

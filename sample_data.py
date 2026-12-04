@@ -10,6 +10,7 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 VIDEO = ASSETS / "vntraffic.mp4"
 WEIGHTS = ASSETS / "yolo11n.pt"
 VIDEO_HASH = "7b4ee8eb6def9717d107d55b71b63fad265358d191c85051fc323c6fab290d57"
+YOLO_HASH = "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
 
 
 def verified(path, digest):
@@ -41,7 +42,7 @@ def download(url, target, digest):
         save_verified(stream, target, digest)
 
 
-def prepare():
+def prepare_video():
     ASSETS.mkdir(exist_ok=True)
     if not verified(VIDEO, VIDEO_HASH):
         archive = ASSETS / "Vehicle_Tracking.zip"
@@ -49,5 +50,12 @@ def prepare():
                  archive, "7fdfb05a02900402670310e4525575c55dfe39e8961e60e3c4533ca3fe16d89f")
         with ZipFile(archive) as dataset, dataset.open("VNTraffic/VNTraffic_Original-video.mp4") as stream:
             save_verified(stream, VIDEO, VIDEO_HASH)
-    download("https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt",
-             WEIGHTS, "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1")
+
+
+def prepare_yolo():
+    download("https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt", WEIGHTS, YOLO_HASH)
+
+
+def prepare():
+    prepare_video()
+    prepare_yolo()

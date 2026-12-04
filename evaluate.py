@@ -146,6 +146,7 @@ def main():
     write_comparison(output, reference, predictions, rows)
     correct = sum(row[2] == "correct" for row in rows)
     print(f"{len(reference)} reference, {len(predictions)} demo, {correct} correct in frames 0-{REVIEW_LAST_FRAME}")
+    print(f"TP {correct}, FP {len(predictions) - correct}, FN {len(reference) - correct}")
     print(f"Precision {correct / max(1, len(predictions)):.1%}, recall {correct / max(1, len(reference)):.1%}")
     print(output)
 
