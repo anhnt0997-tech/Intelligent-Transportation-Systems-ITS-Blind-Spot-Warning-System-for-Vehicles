@@ -1,0 +1,3 @@
+comparison/reference/density-ground-truth.csv -text whitespace=cr-at-eol
+demo.py whitespace=cr-at-eol
+run_demo.bat whitespace=cr-at-eol

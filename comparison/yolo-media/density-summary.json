@@ -1,0 +1,52 @@
+{
+  "frames": 120,
+  "first_source_frame": 0,
+  "fps": 30.0,
+  "fps_fraction": "30",
+  "source_size": [
+    1920,
+    1080
+  ],
+  "tensor_nchw": [
+    1,
+    3,
+    1088,
+    1920
+  ],
+  "tensor_shape_checks": 120,
+  "network_content_xyxy": [
+    0,
+    4,
+    1920,
+    1084
+  ],
+  "input_proof": {
+    "source_frame": 0,
+    "content_exact_within_1e-6": true,
+    "rgb_sha256": "9114ec6def763eb0ffb4795a7747b021e17e958180f670902ce3728fd460586a"
+  },
+  "pad_tblr": [
+    4,
+    4,
+    0,
+    0
+  ],
+  "source_sha256": "7b4ee8eb6def9717d107d55b71b63fad265358d191c85051fc323c6fab290d57",
+  "weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "reference_sha256": "e86bc422f429d782156e9abb5563e09c291efdc72619fea82d548955bba73f96",
+  "roi": [
+    896,
+    830,
+    1424,
+    1020
+  ],
+  "score_floor": 0.1,
+  "reviewed_frames": 120,
+  "reference_observations": 134,
+  "exact": 75,
+  "mae": 0.55,
+  "median_ms": 383.1101,
+  "torch_threads": 4,
+  "warmup_calls": 7,
+  "metrics_timing": "CPU detector call; excludes image decode, drawing and encoding"
+}

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo YOLO11n · VnTraffic</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/tabs.js" defer></script>
+</head>
+<body class="tabbed">
+  <header class="tab-header">
+    <p class="dataset">VnTraffic</p>
+    <nav class="tab-list" role="tablist" aria-label="Demo giao thông">
+      <button role="tab" id="count-tab" aria-selected="true" aria-controls="count-pane">Đếm phương tiện qua vạch</button>
+      <button role="tab" id="density-tab" aria-selected="false" aria-controls="density-pane" tabindex="-1">Khảo sát mật độ giao thông</button>
+    </nav>
+  </header>
+  <section id="count-pane" role="tabpanel" aria-labelledby="count-tab">
+    <iframe src="/counting/" title="Đếm phương tiện qua vạch"></iframe>
+  </section>
+  <section id="density-pane" role="tabpanel" aria-labelledby="density-tab" hidden>
+    <iframe src="/density/" title="Khảo sát mật độ giao thông"></iframe>
+  </section>
+</body>
+</html>

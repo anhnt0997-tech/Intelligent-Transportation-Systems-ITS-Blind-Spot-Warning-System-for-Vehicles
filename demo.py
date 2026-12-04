@@ -1,19 +1,22 @@
 import argparse
 import csv
 import hashlib
+import json
 import os
+import platform
 import sqlite3
 import tempfile
 import time
 from collections import Counter, defaultdict, deque
 from datetime import datetime
+from importlib.metadata import version
 from pathlib import Path
 
 from counting import (
     CATEGORIES, CLASSES, DIRECTION_LABELS, REFERENCE_FILE, REVIEW_LAST_FRAME, VEHICLE_LABELS,
     CountingLine, load_reference_events,
 )
-from sample_data import ASSETS, VIDEO, WEIGHTS, prepare
+from sample_data import ASSETS, VIDEO, VIDEO_HASH, prepare_video
 
 config_dir = ASSETS / "settings"
 config_dir.mkdir(parents=True, exist_ok=True)
@@ -26,11 +29,13 @@ import numpy as np
 import torch
 from filelock import FileLock
 from PIL import Image, ImageDraw, ImageFont
-from ultralytics import YOLO
 from ultralytics.engine.results import Boxes
 from ultralytics.trackers.byte_tracker import BYTETracker
 from ultralytics.utils import IterableSimpleNamespace, YAML
 from ultralytics.utils.checks import check_yaml
+
+from detectors import CONFIDENCE, SsdLiteDetector, YoloDetector
+import crop320
 
 COLORS = {"car": (75, 220, 110), "motorcycle": (65, 190, 255), "truck": (231, 141, 250)}
 ROOT = Path(__file__).resolve().parent
@@ -39,6 +44,8 @@ SUMMARY_SECONDS = 5
 PANEL_WIDTH = 408
 CHART_MAX = 16
 DIRECTION_COLORS = {"L-R": "#67c9ff", "R-L": "#ffbc6a"}
+DETECTORS = {"yolo": YoloDetector, "ssd": SsdLiteDetector}
+LEGACY_YOLO_SIGNATURE = "4e98dd2231749aabb450011dcbae0ad21d6db4eb7f51446c569579fad5a746a4"
 
 
 def font(size, bold=False):
@@ -152,9 +159,9 @@ def window_closed():
         return True
 
 
-def process(headless, folder, cache, total_cached, reference):
+def process(headless, folder, cache, total_cached, reference, detector, square):
     torch.set_num_threads(min(4, torch.get_num_threads()))
-    model = YOLO(str(WEIGHTS))
+    model = YoloDetector(320) if square and detector == "yolo" else DETECTORS[detector]()
     cap = cv2.VideoCapture(str(VIDEO))
     fps = cap.get(cv2.CAP_PROP_FPS)
     if not cap.isOpened() or fps <= 0:
@@ -165,6 +172,15 @@ def process(headless, folder, cache, total_cached, reference):
     tracker = BYTETracker(args=config, frame_rate=round(fps))
     width = 960
     height = 2 * round(width * cap.get(cv2.CAP_PROP_FRAME_HEIGHT) / cap.get(cv2.CAP_PROP_FRAME_WIDTH) / 2)
+    input_proof = None
+    if square:
+        ok, original = cap.read()
+        if not ok or not cap.set(cv2.CAP_PROP_POS_FRAMES, 0):
+            raise RuntimeError("Cannot read and rewind frame 0 for the crop check")
+        probe = cv2.resize(original, (width, height), interpolation=cv2.INTER_AREA)
+        input_proof = crop320.verify_tensor(detector, model, crop320.pixels(probe))
+        torch.set_num_threads(4)
+        cv2.setNumThreads(1)
     output_size = (width + PANEL_WIDTH, height)
     writer = cv2.VideoWriter(str(folder / "writing.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, output_size)
     line = CountingLine(width, height)
@@ -178,6 +194,22 @@ def process(headless, folder, cache, total_cached, reference):
     canvas[:, width:] = counter_panel(height, counts)
     trails = defaultdict(lambda: deque(maxlen=18))
     frames = 0
+    run_config = {
+        "detector": detector, "model": model.model_name,
+        "weights": model.weights.name, "weights_sha256": model.weights_sha256,
+        "video": VIDEO.name, "video_sha256": VIDEO_HASH, "fps": fps,
+        "source_size": [int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))],
+        "frame_size": [width, height], "model_input_size": model.input_size,
+        "crop_xyxy": crop320.REGION if square else None, "network_input_check_frame_0": input_proof,
+        "box_coordinates": "960x540 plane", "network_warmup": (2 if detector == "yolo" else 1) if square else 0,
+        "confidence": CONFIDENCE, "source_class_ids": {CLASSES[i]: label for label, i in model.class_ids.items()},
+        "device": "cpu", "processor": platform.processor(), "platform": platform.platform(),
+        "python": platform.python_version(), "torch_threads": torch.get_num_threads(),
+        "opencv_threads": cv2.getNumThreads(), "headless": headless, "cached_frames": total_cached,
+        "packages": {name: version(name) for name in ("torch", "torchvision", "ultralytics", "opencv-python", "lap")},
+        "bytetrack": vars(config),
+        "counting_line": {key: getattr(line, key) for key in ("x", "top", "bottom", "margin")},
+    }
     started = time.perf_counter()
     try:
         if not writer.isOpened():
@@ -187,6 +219,7 @@ def process(headless, folder, cache, total_cached, reference):
         with (folder / "writing.csv").open("w", newline="", encoding="utf-8-sig") as event_file:
             events = csv.writer(event_file)
             events.writerow(["frame_zero_based", "time_sec", "track_id", "vehicle", "direction"])
+            processing_started = time.perf_counter()
             while True:
                 frame_started = time.perf_counter()
                 ok, original = cap.read()
@@ -199,9 +232,7 @@ def process(headless, folder, cache, total_cached, reference):
                     row = cache.execute("SELECT boxes FROM detections WHERE frame=?", (frames,)).fetchone()
                     detections = np.frombuffer(row[0], dtype=np.float32).reshape(-1, 6).copy()
                 else:
-                    result = model.predict(frame, classes=list(CLASSES), conf=0.1, imgsz=640,
-                                           device="cpu", verbose=False)[0]
-                    detections = result.boxes.data.cpu().numpy().astype(np.float32, copy=False)
+                    detections = crop320.restore(model(crop320.pixels(frame))) if square else model(frame)
                     with cache:
                         cache.execute("INSERT INTO detections VALUES (?, ?)", (frames, detections.tobytes()))
                 tracks = tracker.update(Boxes(detections, (height, width)), frame)
@@ -250,6 +281,7 @@ def process(headless, folder, cache, total_cached, reference):
                     if key in (27, ord("q"), ord("Q")) or window_closed():
                         headless = True
                         break
+            processing_seconds = time.perf_counter() - processing_started
         if frames == 0:
             raise RuntimeError("Video contains no readable frames.")
         complete = frames == expected
@@ -260,11 +292,18 @@ def process(headless, folder, cache, total_cached, reference):
         writer.release()
         (folder / "writing.mp4").replace(folder / ("tracked.mp4" if complete else "partial.mp4"))
         (folder / "writing.csv").replace(folder / ("events.csv" if complete else "partial.csv"))
+        elapsed = time.perf_counter() - started
+        run_config.update(complete=complete, frames=frames, processing_seconds=processing_seconds,
+                          processing_fps=frames / processing_seconds, export_seconds=elapsed,
+                          crossings=sum(counts.values()), crossings_in_review=sum(scoped_counts.values()),
+                          review_last_frame=REVIEW_LAST_FRAME)
+        (folder / "writing.json").write_text(json.dumps(run_config, indent=2) + "\n", encoding="utf-8")
+        (folder / "writing.json").replace(folder / "run.json")
         if complete:
             with cache:
                 cache.execute("UPDATE run SET complete=1")
-        elapsed = time.perf_counter() - started
         print(f"{frames} frames in {elapsed:.1f} s, {frames / elapsed:.1f} FPS, {sum(counts.values())} crossings")
+        print(f"Frame processing: {processing_seconds:.3f} s, {frames / processing_seconds:.2f} FPS")
         if complete:
             print(f"Ground Truth frames 0-{REVIEW_LAST_FRAME}: {sum(reference.values())} reference, "
                   f"{sum(scoped_counts.values())} demo in this run")
@@ -279,43 +318,64 @@ def process(headless, folder, cache, total_cached, reference):
         cv2.destroyAllWindows()
 
 
-def run(headless, resume=None):
+def run(headless, resume=None, detector=None, square=False):
     from contextlib import closing
-    outputs = ROOT / "outputs"
-    outputs.mkdir(exist_ok=True)
     if resume is None:
+        detector = detector or "yolo"
+        outputs = ROOT / "outputs" / detector
+        if square:
+            outputs = ROOT / "outputs" / "crop320-hai-tab" / detector
+        outputs.mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix=datetime.now().strftime("%Y%m%d-%H%M%S-"), dir=outputs))
     else:
         folder = Path(resume).resolve()
         if not (folder / "checkpoint.sqlite").is_file():
             raise ValueError(f"No resumable checkpoint in {folder}")
     print(f"Run folder: {folder}", flush=True)
-    fingerprint = hashlib.sha256()
-    for source in ("demo.py", "counting.py", "sample_data.py", "requirements.txt", REFERENCE_FILE):
-        fingerprint.update((ROOT / source).read_bytes().replace(b"\r\n", b"\n"))
     with FileLock(str(folder / "run.lock"), timeout=0), closing(sqlite3.connect(folder / "checkpoint.sqlite")) as cache:
         with cache:
-            cache.execute("CREATE TABLE IF NOT EXISTS run (signature TEXT, complete INTEGER)")
+            cache.execute("CREATE TABLE IF NOT EXISTS run (signature TEXT, complete INTEGER, detector TEXT)")
             cache.execute("CREATE TABLE IF NOT EXISTS detections (frame INTEGER PRIMARY KEY, boxes BLOB NOT NULL)")
-            state = cache.execute("SELECT signature, complete FROM run").fetchone()
+            columns = {row[1] for row in cache.execute("PRAGMA table_info(run)")}
+            if "detector" not in columns:
+                # Old checkpoints have the same detection format and always use YOLO.
+                cache.execute("ALTER TABLE run ADD COLUMN detector TEXT NOT NULL DEFAULT 'yolo'")
+            if "crop320" not in columns:
+                cache.execute("ALTER TABLE run ADD COLUMN crop320 INTEGER NOT NULL DEFAULT 0")
+            state = cache.execute("SELECT signature, complete, detector, crop320 FROM run").fetchone()
+            if state is not None and detector is not None and detector != state[2]:
+                raise ValueError(f"Checkpoint uses {state[2]}, not {detector}.")
+            detector = detector or (state[2] if state else "yolo")
+            if state is not None:
+                if square and not state[3]:
+                    raise ValueError("This checkpoint uses the full frame. Start a new --crop320 run.")
+                square = bool(state[3])
+            fingerprint = hashlib.sha256(detector.encode())
+            if square:
+                fingerprint.update((ROOT / "crop320.py").read_bytes().replace(b"\r\n", b"\n"))
+            for source in ("demo.py", "detectors.py", "counting.py", "sample_data.py", "requirements.txt", REFERENCE_FILE):
+                fingerprint.update((ROOT / source).read_bytes().replace(b"\r\n", b"\n"))
             if state is None:
-                cache.execute("INSERT INTO run VALUES (?, 0)", (fingerprint.hexdigest(),))
+                cache.execute("INSERT INTO run (signature, complete, detector, crop320) VALUES (?, 0, ?, ?)",
+                              (fingerprint.hexdigest(), detector, square))
             elif state[1] and all((folder / name).is_file() for name in ("tracked.mp4", "events.csv")):
                 print(f"Already complete. Results: {folder}")
                 return
-            elif state[0] != fingerprint.hexdigest():
+            elif state[0] not in (fingerprint.hexdigest(), LEGACY_YOLO_SIGNATURE if detector == "yolo" else None):
                 raise ValueError("Demo configuration changed. Start a new run without --resume.")
         cached = cache.execute("SELECT COUNT(*) FROM detections").fetchone()[0]
         print(f"Restoring {cached} cached frames." if cached else "Starting from frame 0.", flush=True)
         reference = Counter((row["vehicle"], row["direction"])
                             for row in load_reference_events(ROOT / REFERENCE_FILE))
-        prepare()
-        process(headless, folder, cache, cached, reference)
+        prepare_video()
+        process(headless, folder, cache, cached, reference, detector, square)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--detector", choices=DETECTORS, help="Detector to use (default: yolo, or as saved in --resume)")
     parser.add_argument("--headless", action="store_true", help="Save results without opening a window")
     parser.add_argument("--resume", type=Path, metavar="RUN_FOLDER", help="Continue a previous run")
+    parser.add_argument("--crop320", action="store_true", help="Use the shared VnTraffic crop before inference")
     args = parser.parse_args()
-    run(args.headless, args.resume)
+    run(args.headless, args.resume, args.detector, args.crop320)
